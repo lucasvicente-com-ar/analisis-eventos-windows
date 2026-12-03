@@ -1,0 +1,71 @@
+# Crea (o actualiza) el release de GitHub a partir de VERSION y CHANGELOG.md.
+#
+# - Al subir a main un cambio en VERSION o CHANGELOG.md:
+#     * si no existe el release vX.Y.Z, crea el tag y el release con las notas de esa version;
+#     * si ya existe, actualiza sus notas con lo que diga el CHANGELOG.
+# - Tambien se puede ejecutar a mano: pestaña Actions -> Release -> Run workflow.
+#
+# Para publicar una version nueva alcanza con: cambiar VERSION, agregar su seccion
+# "## [X.Y.Z] - fecha — Subtitulo" en CHANGELOG.md, regenerar los recolectores y hacer push.
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - VERSION
+      - CHANGELOG.md
+      - .github/workflows/release.yml
+      - .github/scripts/notas_version.py
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Leer version y notas del CHANGELOG
+        id: v
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::VERSION no tiene formato X.Y.Z: '$VERSION'"; exit 1
+          fi
+          python3 .github/scripts/notas_version.py "$VERSION" > notas.md
+          TITULO="$(python3 .github/scripts/notas_version.py "$VERSION" --titulo)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "titulo=$TITULO" >> "$GITHUB_OUTPUT"
+          echo "### Notas de v$VERSION" >> "$GITHUB_STEP_SUMMARY"
+          cat notas.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verificar que los recolectores tengan la misma version
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          for f in scripts/WS20*/recolectar_eventos.ps1; do
+            grep -q "\$VersionHerramienta = '$VERSION'" "$f" || { echo "::error file=$f::No tiene la version $VERSION. Ejecutar python3 scripts/_partes/armar.py"; exit 1; }
+          done
+
+      - name: Crear o actualizar el release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+          TITULO: ${{ steps.v.outputs.titulo }}
+        run: |
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file notas.md
+            echo "Release $TAG actualizado." >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "$TITULO" --notes-file notas.md --latest
+            echo "Release $TAG creado." >> "$GITHUB_STEP_SUMMARY"
+          fi

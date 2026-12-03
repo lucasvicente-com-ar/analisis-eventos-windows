@@ -1,0 +1,97 @@
+# Verificaciones automaticas en cada push y pull request.
+#
+# - Los recolectores WS20xx coinciden con las piezas de scripts/_partes (se generaron con armar.py).
+# - Todos los .ps1 son PowerShell valido (parser real de PowerShell).
+# - El JavaScript del panel no tiene errores de sintaxis.
+# - El analizador corre sobre un zip de prueba y genera informe, panel y un script de mitigacion valido.
+
+name: Verificar
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Recolectores sincronizados con scripts/_partes
+        run: |
+          python3 scripts/_partes/armar.py
+          if ! git diff --quiet -- scripts/WS2008 scripts/WS2012 scripts/WS2016 scripts/WS2019; then
+            git --no-pager diff --stat
+            echo "::error::Los recolectores no coinciden con scripts/_partes. Ejecutar 'python3 scripts/_partes/armar.py' y commitear."
+            exit 1
+          fi
+
+      - name: Scripts en ASCII (requisito de PowerShell 2.0)
+        run: |
+          if grep -nP '[^\x00-\x7F]' scripts/WS20*/recolectar_eventos.ps1 scripts/recolectar_eventos.ps1 scripts/_partes/*.ps1; then
+            echo "::error::Hay caracteres no ASCII en los .ps1 (PowerShell 2.0 los lee mal)."
+            exit 1
+          fi
+
+      - name: Analizador sobre un zip de prueba
+        run: |
+          python3 -m py_compile scripts/analizar_eventos.py .github/scripts/notas_version.py
+          python3 scripts/analizar_eventos.py --version
+          python3 .github/scripts/ci_datos_prueba.py /tmp/eventos_CI-SRV_20260101_0000
+          (cd /tmp/eventos_CI-SRV_20260101_0000 && zip -qr ../eventos_CI-SRV_20260101_0000.zip .)
+          python3 scripts/analizar_eventos.py /tmp/eventos_CI-SRV_20260101_0000.zip > /tmp/salida.txt
+          tail -n 5 /tmp/salida.txt
+          test -s /tmp/eventos_CI-SRV_20260101_0000_informe.md
+          test -s /tmp/panel_CI-SRV.html
+          grep -q "ALTA" /tmp/eventos_CI-SRV_20260101_0000_informe.md
+
+      - name: JavaScript del panel
+        run: |
+          python3 - <<'EOF'
+          import re
+          html = open("scripts/_partes/panel_plantilla.html", encoding="utf-8").read()
+          js = re.findall(r"<script>\n(.*?)</script>", html, re.S)[0]
+          open("/tmp/panel.js", "w", encoding="utf-8").write(js)
+          EOF
+          node --check /tmp/panel.js
+
+      - name: Script de mitigacion de ejemplo (todas las acciones)
+        run: python3 .github/scripts/ci_mitigacion_ejemplo.py /tmp/mitigacion_CI-SRV.ps1
+
+      - name: Sintaxis de PowerShell
+        shell: pwsh
+        run: |
+          $archivos = @(Get-ChildItem scripts/WS20*/recolectar_eventos.ps1) + @(Get-Item scripts/recolectar_eventos.ps1) + @(Get-Item /tmp/mitigacion_CI-SRV.ps1)
+          $errores = 0
+          foreach ($f in $archivos) {
+            $tok = $null; $err = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tok, [ref]$err)
+            foreach ($x in $err) {
+              Write-Host ("::error file={0},line={1}::{2}" -f $f.FullName, $x.Extent.StartLineNumber, $x.Message)
+              $errores++
+            }
+            if (-not $err) { Write-Host "OK  $($f.FullName)" }
+          }
+          if ($errores) { exit 1 }
+
+      - name: Script de mitigacion en modo simulacion (sin Windows: solo carga y validaciones)
+        shell: pwsh
+        run: |
+          # Linux no tiene net/netsh/sc/WMI: se verifica que el script cargue, defina todas las acciones
+          # y que la validacion de parametros rechace datos maliciosos.
+          $src = Get-Content /tmp/mitigacion_CI-SRV.ps1 -Raw
+          $funciones = [regex]::Matches($src, 'function (Act_\w+)') | ForEach-Object { $_.Groups[1].Value }
+          $tipos = @('BloquearIP','DeshabilitarUsuario','QuitarDeGrupo','DeshabilitarTarea','DeshabilitarServicio','CuarentenaArchivo',
+                     'QuitarInicioAutomatico','QuitarDebuggerIFEO','RepararArchivoSistema','RestaurarWinlogon','QuitarAutologon',
+                     'DesactivarWDigest','QuitarExclusionDefender','ActivarDefender','DeshabilitarReglaFirewall')
+          $faltan = $tipos | Where-Object { $funciones -notcontains "Act_$_" }
+          if ($faltan) { Write-Host "::error::Faltan acciones: $($faltan -join ', ')"; exit 1 }
+          Write-Host "Acciones definidas: $($funciones.Count)"

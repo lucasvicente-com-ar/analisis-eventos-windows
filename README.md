@@ -1,6 +1,6 @@
 # Análisis de eventos de Windows
 
-![versión](https://img.shields.io/badge/versión-1.2.0-blue) ![Windows Server](https://img.shields.io/badge/Windows%20Server-2008%20→%202025-0078d4) ![PowerShell](https://img.shields.io/badge/PowerShell-2.0%2B-5391fe) ![Python](https://img.shields.io/badge/Python-3.8%2B-3776ab)
+![versión](https://img.shields.io/badge/versión-1.2.0-blue) ![Windows Server](https://img.shields.io/badge/Windows%20Server-2008%20→%202025-0078d4) ![PowerShell](https://img.shields.io/badge/PowerShell-2.0%2B-5391fe) ![Python](https://img.shields.io/badge/Python-3.8%2B-3776ab) [![Verificar](https://github.com/lucasvicente-com-ar/analisis-eventos-windows/actions/workflows/verificar.yml/badge.svg)](https://github.com/lucasvicente-com-ar/analisis-eventos-windows/actions/workflows/verificar.yml)
 
 Herramienta para revisar la seguridad de servidores Windows a partir de sus registros de eventos (el **Visor de eventos**) y de su configuración, y para **corregir** lo que se encuentre.
 
@@ -167,6 +167,7 @@ El `.zip`, el informe y el panel contienen **datos sensibles** del servidor: nom
 analisis-eventos-windows/
 ├── README.md                  ← este archivo
 ├── CHANGELOG.md               ← historial de versiones
+├── .github/                   ← releases automáticos y verificación (GitHub Actions)
 ├── VERSION                    ← versión vigente (fuente única)
 ├── SKILL.md                   ← instrucciones para la IA
 ├── references/
@@ -206,9 +207,17 @@ La versión queda registrada en todo lo que genera la herramienta: en el zip (`e
 
 Para publicar una versión nueva:
 
-1. Actualizar `VERSION` y agregar la entrada en `CHANGELOG.md`.
+1. Actualizar `VERSION` y agregar la sección en `CHANGELOG.md` con el formato `## [X.Y.Z] - fecha — Subtítulo`.
 2. Regenerar los recolectores: `python3 scripts/_partes/armar.py`.
-3. Hacer commit y crear el tag: `git tag -a v1.3.0 -m "v1.3.0"` y `git push --tags`.
+3. Hacer commit y push a `main`. GitHub Actions crea solo el tag `vX.Y.Z` y el release, con las notas tomadas del CHANGELOG. Si el release ya existía, actualiza sus notas.
+
+En cada push, GitHub Actions también **verifica** el proyecto:
+- que los recolectores coincidan con sus piezas;
+- que todos los `.ps1` sean PowerShell válido, revisados con el parser real de PowerShell;
+- que el panel no tenga errores de JavaScript;
+- que el analizador funcione con un zip de prueba.
+
+El resultado se ve en la pestaña **Actions** del repo.
 
 ## Créditos
 

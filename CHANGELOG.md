@@ -8,7 +8,18 @@ El proyecto usa [versionado semántico](https://semver.org/lang/es/):
 
 La versión vigente está en el archivo [`VERSION`](VERSION). La llevan los recolectores (queda anotada en `estado/info_sistema.txt` de cada zip), el analizador (`python3 scripts/analizar_eventos.py --version`), el informe, el panel y cada script de mitigación generado.
 
-## [1.2.0] - 2026-12-03
+## [Sin publicar]
+
+### Agregado
+- Releases automáticos (`.github/workflows/release.yml`): al subir un cambio de `VERSION` o del `CHANGELOG.md`, GitHub crea el tag y el release con las notas de esa versión, o actualiza las notas si el release ya existe.
+- Verificación automática en cada push (`.github/workflows/verificar.yml`):
+  - que los recolectores estén sincronizados con `scripts/_partes`;
+  - que los `.ps1` estén en ASCII y tengan sintaxis válida (con el parser real de PowerShell);
+  - que el JavaScript del panel sea válido;
+  - que el analizador funcione con un zip de prueba;
+  - que el script de mitigación de ejemplo, con las 15 acciones, sea PowerShell válido.
+
+## [1.2.0] - 2026-12-03 — Panel de mitigación
 
 ### Agregado
 - **Panel de mitigación** (`panel_<SERVIDOR>.html`): el analizador lo genera junto al informe. Se abre sin conexión en cualquier navegador y muestra cada hallazgo con:
@@ -27,7 +38,7 @@ La versión vigente está en el archivo [`VERSION`](VERSION). La llevan los reco
 - Versionado: archivo `VERSION`, este `CHANGELOG.md`, `--version` en el analizador y versión dentro de los recolectores.
 - Créditos en el README.
 
-## [1.1.0] - 2026-12-03
+## [1.1.0] - 2026-12-03 — Recolectores por versión de Windows
 
 ### Agregado
 - Un recolector por versión de Windows (`WS2008`, `WS2012`, `WS2016`, `WS2019`), generados a partir de `scripts/_partes/` con `armar.py`.
@@ -46,7 +57,7 @@ La versión vigente está en el archivo [`VERSION`](VERSION). La llevan los reco
 - Reglas del analizador para todo lo anterior.
 - README con la explicación de la herramienta.
 
-## [1.0.0] - 2026-12-03
+## [1.0.0] - 2026-12-03 — Primera versión
 
 ### Agregado
 - Recolector compatible con PowerShell 2.0 (Windows Server 2008 en adelante).
