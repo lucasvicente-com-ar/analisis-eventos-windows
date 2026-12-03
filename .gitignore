@@ -1,0 +1,11 @@
+# Datos de servidores: nunca subirlos
+eventos_*.zip
+eventos_*/
+*_informe.md
+*.evtx
+
+# Ruido
+__pycache__/
+*.pyc
+desktop.ini
+.DS_Store
