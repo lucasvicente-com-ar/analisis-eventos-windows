@@ -14,17 +14,30 @@ Responder siempre en el idioma del usuario (normalmente español rioplatense), e
 
 ## 1. Si el usuario todavía no tiene el zip
 
-Entregarle `scripts/recolectar_eventos.ps1` y estas instrucciones:
+Hay un recolector por versión de Windows, cada uno aprovechando lo que esa versión trae. Todos generan el mismo formato de zip.
 
-- Copiarlo al servidor y abrir **PowerShell o CMD como Administrador** en esa carpeta.
+| Carpeta | Para | PowerShell | Agrega respecto a la anterior |
+|---|---|---|---|
+| `scripts/WS2008/` | Server 2008 / 2008 R2, Windows 7 | 2.0 | Base: eventos, WMI, registro, comandos clásicos |
+| `scripts/WS2012/` | Server 2012 / 2012 R2, Windows 8 / 8.1 | 3.0 / 4.0 | Tareas con acciones, conexiones con nombre de programa, caché DNS, reglas de firewall, permisos de carpetas compartidas, WMI y AppLocker |
+| `scripts/WS2016/` | Server 2016, Windows 10 hasta 1803 | 5.1 | Usuarios con último inicio de sesión, estado/exclusiones/historial de Defender |
+| `scripts/WS2019/` | Server 2019 / 2022 / 2025, Windows 10 1809+ / 11 | 5.1 | Reglas ASR, preferencias de Defender, OpenSSH, PowerShell 7, auditoría SMB1, LAPS |
+
+Si el usuario no sabe la versión, que ejecute `winver`, o que copie la carpeta `scripts` completa y use el **lanzador** `scripts/recolectar_eventos.ps1`, que la detecta solo.
+
+Instrucciones para el usuario:
+- Copiar el script de su versión (o la carpeta `scripts` completa) al servidor y abrir **PowerShell o CMD como Administrador** ahí.
 - Ejecutar: `powershell -ExecutionPolicy Bypass -File .\recolectar_eventos.ps1` (opcional `-Dias 30`, por defecto 14).
 - Al terminar queda `eventos_<SERVIDOR>_<fecha>.zip` en el Escritorio. Si no pudo comprimir, avisa y hay que comprimir la carpeta a mano.
 
-Compatibilidad: Windows Server 2008 / 2008 R2 en adelante y Windows 7 en adelante, con PowerShell 2.0 o superior. **No funciona en Windows Server 2003** (no existe Get-WinEvent ni el formato .evtx); si el usuario tiene 2003, decírselo y no inventar resultados.
+**No funciona en Windows Server 2003** (no existe Get-WinEvent ni el formato .evtx). Si el usuario tiene 2003, decírselo y no inventar resultados. En Server 2008 SP2 (no R2) hace falta instalar WMF 2.0 (KB968930).
+
+Para **modificar los recolectores**: no editar los `WS20xx/recolectar_eventos.ps1` a mano. Se generan con `python3 scripts/_partes/armar.py` a partir de `scripts/_partes/` (partes comunes y propias de cada versión). Todo en ASCII, y sin cambiar nombres de CSV existentes. Si se agrega un CSV nuevo, agregar también su regla en `analizar_eventos.py` y documentarlo en `references/eventos_clave.md`.
 
 Qué saber del zip:
 - Solo lee: no modifica nada del servidor.
-- Con PowerShell 2.0 el texto de los mensajes sale en **inglés** a propósito (en español quedaría vacío). Por eso el análisis se basa en la columna `Datos`, que no depende del idioma.
+- En WS2008 (PowerShell 2.0) el texto de los mensajes sale en **inglés** a propósito (en español quedaría vacío). El análisis se basa en la columna `Datos`, que no depende del idioma.
+- `estado/info_sistema.txt` dice qué versión del script se usó y qué versión se detectó.
 - `SIN_EVENTOS` en un CSV significa que no hubo eventos de ese tipo en el período (o que esa auditoría está apagada).
 - Puede ser lento en servidores con mucho tráfico; cada categoría está limitada a entre 5.000 y 50.000 eventos.
 

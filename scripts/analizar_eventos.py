@@ -427,9 +427,14 @@ def regla_servicios_tareas(base, H, info):
 
 
 def regla_defender(base, H):
-    rows = leer_csv(base, "defender.csv") or []
-    det, apag, excl = [], [], []
+    rows = (leer_csv(base, "defender.csv") or []) + (leer_csv(base, "antimalware_legacy.csv") or [])
+    det, apag, excl, asr = [], [], [], []
     for r in rows:
+        if r["Id"] in ("1121", "1122", "1125", "1126"):
+            d = datos(r)
+            asr.append(f"{r['TimeCreated']} Id {r['Id']} {'BLOQUEADO' if r['Id'] in ('1121','1125') else 'auditado'} "
+                       f"{d.get('Path') or d.get('Destination') or ''} proceso={d.get('Process Name') or d.get('ProcessName') or '?'}")
+            continue
         m = r.get("Message", "")
         i = r["Id"]
         if i in ("1006", "1015", "1116", "1117", "1118", "1119"):
@@ -450,11 +455,99 @@ def regla_defender(base, H):
     if excl:
         H.add("ALTA", "Antiforense", "Se agregaron o cambiaron exclusiones de Defender",
               "Los atacantes agregan exclusiones para que su herramienta no sea detectada.", excl[:20])
+    if asr:
+        H.add("MEDIA", "Malware", f"Reglas ASR / proteccion de red de Defender actuaron ({len(asr)})",
+              "Defender bloqueo o audito un comportamiento tipico de malware (macros, scripts ofuscados, robo de "
+              "credenciales de LSASS, conexiones a dominios maliciosos). Revisar el proceso de origen.", asr[:25])
+
+
+DOMINIOS_MS = re.compile(r"(microsoft\.com|windowsupdate\.com|windows\.com|msftconnecttest\.com|office\.com|office\.net|"
+                         r"live\.com|msedge\.net|azureedge\.net|digicert\.com|akamaized\.net|gvt1\.com|google\.com|"
+                         r"adobe\.com|mozilla\.(org|net)|dell\.com|lenovo\.com|hp\.com|intel\.com|nvidia\.com|vmware\.com)", re.I)
+DOMINIOS_RAROS = re.compile(r"(ngrok|pastebin|transfer\.sh|duckdns|no-ip|ddns|hopto|serveo|trycloudflare|mega\.(nz|co\.nz)|"
+                            r"anonfiles|file\.io|gofile|temp\.sh|raw\.githubusercontent|discord(app)?\.com/api/webhooks|"
+                            r"api\.telegram\.org|\.onion|\.top$|\.xyz$|\.tk$)", re.I)
+
+
+def regla_eventos_extra(base, H):
+    # BITS: descargas en segundo plano (usado por malware para bajar herramientas)
+    urls = collections.Counter()
+    for r in leer_csv(base, "bits_descargas.csv") or []:
+        for u in re.findall(r"https?://[^\s;\"'<>]+", (r.get("Datos") or "") + " " + (r.get("Message") or "")):
+            host = re.sub(r"^https?://", "", u).split("/")[0].split(":")[0]
+            if not DOMINIOS_MS.search(host):
+                urls[u[:160]] += 1
+    if urls:
+        H.add("MEDIA", "Ejecucion", f"Descargas BITS desde dominios que no son de Microsoft ({len(urls)})",
+              "Muchos actualizadores legitimos usan BITS (Chrome, Adobe, antivirus), pero tambien el malware. "
+              "Revisar dominios desconocidos.", [f"{u} ({n})" for u, n in urls.most_common(20)])
+
+    # Cambios de reglas de firewall
+    fw = leer_csv(base, "firewall_cambios.csv") or []
+    malas, agregadas, perfil = [], collections.Counter(), []
+    for r in fw:
+        d = datos(r)
+        app = d.get("ApplicationPath", "")
+        mod = d.get("ModifyingApplication", "")
+        if r["Id"] in ("2004", "2097", "2005", "2099"):
+            agregadas[f"{d.get('RuleName', '?')} (por {os.path.basename(mod.replace(chr(92), '/')) or '?'})"] += 1
+            if es_ruta_sospechosa(app) or es_ruta_sospechosa(mod):
+                malas.append(f"{r['TimeCreated']} regla «{d.get('RuleName','?')}» app={app} modificada por {mod}")
+        elif r["Id"] in ("2003",):
+            m = r.get("Message", "")
+            if re.search(r"(Enable Windows (Defender )?Firewall|Habilitar Firewall).*?(No|False)", m, re.I | re.S):
+                perfil.append(f"{r['TimeCreated']} {corto(m, 200)}")
+    if malas:
+        H.add("ALTA", "Exposicion", "Reglas de firewall creadas por programas o para programas en rutas sospechosas", "", malas[:15])
+    if perfil:
+        H.add("ALTA", "Exposicion", "Se desactivo un perfil del firewall durante el periodo", "", perfil[:10])
+    if agregadas:
+        H.add("INFO", "Exposicion", f"Reglas de firewall agregadas/modificadas ({sum(agregadas.values())})",
+              "Normal al instalar software. Revisar las que no correspondan a nada conocido.",
+              [f"{k}: {n}" for k, n in agregadas.most_common(20)])
+
+    # WMI persistente
+    wmi = leer_csv(base, "wmi_persistencia.csv") or []
+    if wmi:
+        graves = [r for r in wmi if re.search(r"(CommandLineEventConsumer|ActiveScriptEventConsumer)", (r.get("Message") or "") + (r.get("Datos") or ""), re.I)]
+        H.add("ALTA" if graves else "MEDIA", "Persistencia", f"Suscripciones WMI permanentes ({len(wmi)})",
+              "Tecnica de persistencia sin archivos. Algunos productos legitimos (SCCM, antivirus) las usan; "
+              "las de tipo CommandLine o ActiveScript son las mas sospechosas.",
+              [f"{r['TimeCreated']} {corto(r.get('Message') or r.get('Datos'), 260)}" for r in (graves or wmi)[:15]])
+
+    # AppLocker
+    al = leer_csv(base, "applocker.csv") or []
+    if al:
+        c = collections.Counter()
+        sosp = set()
+        for r in al:
+            d = datos(r)
+            ruta = d.get("FilePath") or d.get("FullFilePath") or corto(r.get("Message"), 120)
+            tipo = "bloqueado" if r["Id"] in ("8004", "8007") else "se hubiera bloqueado"
+            c[(tipo, ruta)] += 1
+            if es_ruta_sospechosa(ruta):
+                sosp.add(f"{tipo}: {ruta}")
+        H.add("MEDIA" if sosp else "INFO", "Ejecucion", f"AppLocker registro ejecuciones fuera de la lista permitida ({len(al)})",
+              "En modo auditoria (8003/8006) muestra que se ejecutaria si se activa el bloqueo. Lo que corre desde "
+              "carpetas de usuario o temporales es lo mas sospechoso.",
+              sorted(sosp)[:15] + [f"{t}: {p} ({n})" for (t, p), n in c.most_common(15)])
+
+    smb1 = leer_csv(base, "smb1_auditoria.csv") or []
+    if smb1:
+        clientes = collections.Counter(datos(r).get("ClientName") or corto(r.get("Message"), 80) for r in smb1)
+        H.add("MEDIA", "Exposicion", f"Hay clientes que todavia usan SMB1 ({len(smb1)} intentos)",
+              "Antes de deshabilitar SMB1 hay que migrar estos equipos.", [f"{k}: {n}" for k, n in clientes.most_common(15)])
+
+    laps = leer_csv(base, "laps.csv") or []
+    if laps:
+        H.add("INFO", "Cuentas", f"Errores/advertencias de LAPS ({len(laps)})",
+              "La contrasena del administrador local puede no estar rotando.",
+              [f"{r['TimeCreated']} {r['Id']} {corto(r.get('Message'), 140)}" for r in laps[:8]])
 
 
 def regla_comandos(base, H):
     sosp = []
-    fuentes = [("powershell_operational.csv", None), ("powershell_clasico.csv", None),
+    fuentes = [("powershell_operational.csv", None), ("powershell_clasico.csv", None), ("powershell7.csv", None),
                ("powershell_sospechoso.csv", None), ("seg_creacion_procesos.csv", "4688"),
                ("sysmon.csv", "1")]
     for f, solo_id in fuentes:
@@ -762,6 +855,184 @@ def regla_estado(base, H, info):
                   "Se sobrescribe rapido y se pierde historial. Recomendado: 1 GB o mas, o reenviar a un SIEM.")
 
 
+def regla_configuracion(base, H, info):
+    """configuracion_seguridad.csv (Clave/Valor) que generan todas las versiones del recolector."""
+    e = os.path.join(base, "estado")
+    rows = leer_csv(e, "configuracion_seguridad.csv")
+    if not rows:
+        return
+    c = {r.get("Clave", ""): (r.get("Valor") or "").strip() for r in rows}
+    sistema = info.get("sistema", "")
+    es_2008 = bool(re.search(r"\b6\.[01]\.\d{4}", sistema))
+
+    def num(k):
+        try:
+            return int(c.get(k, ""))
+        except Exception:
+            return None
+
+    rdp_on = num("RDP_Deshabilitado_fDenyTSConnections") == 0
+    if rdp_on and num("RDP_NLA_UserAuthentication") != 1:
+        H.add("ALTA", "Exposicion", "RDP habilitado SIN autenticacion a nivel de red (NLA)",
+              "Sin NLA cualquiera llega a la pantalla de inicio de sesion antes de autenticarse: facilita fuerza bruta "
+              "y expone a vulnerabilidades como BlueKeep en 2008/2008 R2.")
+    if rdp_on and c.get("RDP_Puerto") and c.get("RDP_Puerto") != "3389":
+        H.add("INFO", "Exposicion", f"RDP escucha en un puerto no estandar ({c.get('RDP_Puerto')})", "Reduce ruido de escaneos pero no es una proteccion real.")
+
+    wd = num("WDigest_UseLogonCredential")
+    if wd == 1:
+        H.add("ALTA", "Credenciales", "WDigest guarda contrasenas en texto claro en memoria (UseLogonCredential=1)",
+              "Los atacantes activan esto para robar contrasenas con Mimikatz. En sistemas modernos viene apagado; si esta en 1 alguien lo cambio.")
+    elif wd is None and es_2008:
+        H.add("MEDIA", "Credenciales", "WDigest probablemente guarda contrasenas en texto claro (2008/2008 R2 sin configurar)",
+              "En 2008 / 2008 R2 viene activado por defecto. Instalar KB2871997 y poner UseLogonCredential=0.")
+    if num("LSA_RunAsPPL") != 1:
+        H.add("INFO", "Credenciales", "LSASS no corre como proceso protegido (RunAsPPL)",
+              "Activarlo dificulta el robo de credenciales de memoria (2012 R2 en adelante).")
+    lm = num("LSA_LmCompatibilityLevel")
+    if lm is not None and lm < 3:
+        H.add("MEDIA", "Credenciales", f"Autenticacion NTLM debil permitida (LmCompatibilityLevel={lm})",
+              "Valores menores a 3 permiten LM/NTLMv1, que se rompen facil. Recomendado 5.")
+    if num("LSA_NoLMHash") == 0:
+        H.add("MEDIA", "Credenciales", "Se guardan hashes LM de las contrasenas (NoLMHash=0)", "")
+    if num("UAC_EnableLUA") == 0:
+        H.add("MEDIA", "Configuracion", "UAC esta desactivado (EnableLUA=0)", "")
+    if num("UAC_LocalAccountTokenFilterPolicy") == 1:
+        H.add("MEDIA", "Credenciales", "Las cuentas locales tienen privilegios completos por red (LocalAccountTokenFilterPolicy=1)",
+              "Facilita movimiento lateral con pass-the-hash usando el administrador local. Usar LAPS.")
+
+    shell = c.get("Winlogon_Shell", "")
+    if shell and shell.lower().strip() not in ("explorer.exe", "c:\\windows\\explorer.exe"):
+        H.add("ALTA", "Persistencia", f"El shell de Windows fue modificado: {shell}",
+              "Winlogon\\Shell deberia ser explorer.exe. Otro valor es una tecnica de persistencia (salvo servidores Core: cmd.exe / sconfig).")
+    ui = c.get("Winlogon_Userinit", "")
+    if ui and not re.fullmatch(r"(c:\\windows\\system32\\)?userinit\.exe,?", ui.strip().lower()):
+        H.add("ALTA", "Persistencia", f"Userinit fue modificado: {ui}", "Deberia ser solo C:\\Windows\\system32\\userinit.exe,")
+    if c.get("Winlogon_AutoAdminLogon") == "1" and c.get("Winlogon_DefaultPassword_Existe", "").lower() == "true":
+        H.add("ALTA", "Credenciales", "Inicio de sesion automatico con contrasena guardada en el registro en texto claro",
+              "Cualquiera con acceso de lectura al registro obtiene esa contrasena. Quitar DefaultPassword.")
+
+    puertas = []
+    for k, v in c.items():
+        if k.startswith("IFEO_Debugger_") and v:
+            puertas.append(f"{k.replace('IFEO_Debugger_', '')} -> Debugger={v}")
+    tam_cmd = {c.get("Tamano_cmd.exe"), c.get("Tamano_explorer.exe"), c.get("Tamano_powershell.exe")} - {"", None}
+    for k, v in c.items():
+        if k.startswith("Tamano_") and k not in ("Tamano_cmd.exe", "Tamano_explorer.exe", "Tamano_powershell.exe") and v in tam_cmd:
+            puertas.append(f"{k.replace('Tamano_', '')} tiene el mismo tamano que cmd/explorer/powershell (posible reemplazo)")
+    if puertas:
+        H.add("ALTA", "Persistencia", "Puerta trasera en herramientas de accesibilidad (Sticky Keys / Utilman)",
+              "Permite abrir una consola como SYSTEM desde la pantalla de inicio de sesion sin contrasena. Indicio fuerte de intrusion.",
+              puertas)
+
+    smb1 = c.get("SMB1_Registro", "")
+    smb_cfg = leer_csv(e, "smb_config.csv") or []
+    smb1_on = (smb_cfg and (smb_cfg[0].get("EnableSMB1Protocol") or "").lower() == "true") or \
+              (not smb_cfg and es_2008 and smb1 != "0")
+    if smb1_on:
+        H.add("MEDIA", "Exposicion", "SMB1 esta habilitado en el servidor",
+              "Protocolo obsoleto explotado por WannaCry/NotPetya. Deshabilitarlo si ningun equipo viejo lo necesita.")
+
+
+def regla_estado_moderno(base, H):
+    """Archivos que solo generan los recolectores de 2012 / 2016 / 2019."""
+    e = os.path.join(base, "estado")
+    if not os.path.isdir(e):
+        return
+
+    # Tareas con acciones (2012+)
+    ts = []
+    for r in leer_csv(e, "tareas.csv") or []:
+        if (r.get("Ruta") or "").lower().startswith("\\microsoft\\"):
+            continue
+        acc = r.get("Acciones") or ""
+        if es_ruta_sospechosa(acc):
+            ts.append(f"{r.get('Ruta')}{r.get('Nombre')} [{r.get('Estado')}] como {r.get('Usuario')}: {corto(acc, 180)}")
+    if ts:
+        H.add("ALTA", "Persistencia", "Tareas programadas (no Microsoft) con acciones sospechosas", "", ts[:20])
+
+    # Conexiones con nombre de proceso (2012+)
+    con = collections.Counter()
+    for r in leer_csv(e, "conexiones_establecidas.csv") or []:
+        ip = ip_limpia(r.get("RemoteAddress"))
+        if es_publica(ip):
+            con[(r.get("Proceso") or "?", ip, r.get("RemotePort"))] += 1
+    if con:
+        H.add("INFO", "Exposicion", f"Programas conectados a IPs de Internet ({len(con)})",
+              "Buscar programas desconocidos o puertos raros (4444, 8080, 1337, 6667...).",
+              [f"{p} -> {ip}:{port}" for (p, ip, port), _ in con.most_common(30)])
+
+    for r in leer_csv(e, "firewall_perfiles.csv") or []:
+        if (r.get("Enabled") or "").lower() in ("false", "0"):
+            H.add("ALTA", "Exposicion", f"Perfil de firewall {r.get('Name')} DESACTIVADO", "")
+
+    abiertas = []
+    for r in leer_csv(e, "firewall_reglas_entrada_abiertas.csv") or []:
+        for p in re.split(r"[,\s]+", r.get("Puerto") or ""):
+            if p.isdigit() and int(p) in PUERTOS_RIESGOSOS:
+                abiertas.append(f"{r.get('Nombre')}: {p} ({PUERTOS_RIESGOSOS[int(p)]}) perfil {r.get('Perfil')}")
+    if abiertas:
+        H.add("INFO", "Exposicion", "Reglas de firewall que permiten servicios sensibles desde cualquier IP",
+              "Limitar el origen (RemoteAddress) a las redes que realmente lo necesitan.", sorted(set(abiertas))[:25])
+
+    perms = []
+    for r in leer_csv(e, "recursos_compartidos_permisos.csv") or []:
+        cuenta = (r.get("AccountName") or "").lower()
+        if re.search(r"(everyone|todos|usuarios autentificados|authenticated users|\\users$|\\usuarios$)", cuenta) and \
+                (r.get("AccessControlType") or "").lower() == "allow" and re.search(r"(full|change|total|cambiar)", r.get("AccessRight") or "", re.I):
+            perms.append(f"{r.get('Recurso')} ({r.get('Ruta')}): {r.get('AccountName')} = {r.get('AccessRight')}")
+    if perms:
+        H.add("MEDIA", "Exposicion", "Carpetas compartidas con escritura para todos",
+              "Si un equipo se infecta con ransomware, cifra todo lo que pueda escribir en estas carpetas.", perms[:20])
+
+    dns = set()
+    for r in leer_csv(e, "dns_cache.csv") or []:
+        n = r.get("Entry") or r.get("Name") or ""
+        if DOMINIOS_RAROS.search(n):
+            dns.add(n)
+    if dns:
+        H.add("MEDIA", "Exfiltracion", "El servidor resolvio dominios usados para tuneles, descargas o exfiltracion",
+              "Ngrok, Cloudflare tunnels, paste/transfer sites, DNS dinamicos, webhooks de Discord/Telegram.", sorted(dns)[:20])
+
+    # Defender (2016+)
+    for r in leer_csv(e, "defender_estado.csv") or []:
+        if (r.get("IsTamperProtected") or "").lower() == "false":
+            H.add("MEDIA", "Antiforense", "Defender sin proteccion contra alteraciones (Tamper Protection)",
+                  "Un atacante con permisos de administrador puede apagar Defender facilmente.")
+        try:
+            if int(r.get("AntivirusSignatureAge") or 0) > 7:
+                H.add("MEDIA", "Malware", f"Firmas de Defender desactualizadas ({r.get('AntivirusSignatureAge')} dias)", "")
+        except Exception:
+            pass
+    am = leer_csv(e, "defender_amenazas.csv") or []
+    if am:
+        fallidas = [r for r in am if (r.get("ActionSuccess") or "").lower() == "false"]
+        H.add("ALTA", "Malware", f"Historial de amenazas detectadas por Defender ({len(am)}; {len(fallidas)} sin remediar)",
+              "Incluye detecciones anteriores al periodo de los eventos.",
+              [f"{r.get('InitialDetectionTime')} {r.get('Amenaza') or r.get('ThreatID')} remediada={r.get('ActionSuccess')} "
+               f"usuario={r.get('DomainUser')} {corto(r.get('Recursos'), 140)}" for r in (fallidas + [x for x in am if x not in fallidas])[:25]])
+    for r in leer_csv(e, "defender_preferencias.csv") or []:
+        apagado = [k for k in ("DisableRealtimeMonitoring", "DisableBehaviorMonitoring", "DisableIOAVProtection", "DisableScriptScanning")
+                   if (r.get(k) or "").lower() == "true"]
+        if apagado:
+            H.add("ALTA", "Antiforense", "Protecciones de Defender desactivadas en la configuracion: " + ", ".join(apagado), "")
+    asr = leer_csv(e, "defender_asr.csv")
+    if asr is not None and not any((r.get("Accion") or "") == "1" for r in asr):
+        H.add("INFO", "Configuracion", "Ninguna regla ASR de Defender esta en modo bloqueo",
+              "Las reglas de reduccion de superficie de ataque bloquean tecnicas comunes de ransomware y robo de credenciales. Probarlas primero en modo auditoria (2).")
+
+    rdpu = leer_txt(e, "usuarios_escritorio_remoto.txt")
+    if rdpu:
+        m = [l.strip() for l in rdpu.splitlines() if l.strip() and not re.match(
+            r"^(alias|nombre de alias|comment|comentario|members|miembros|-+|the command|se ha completado|el comando)", l.strip(), re.I)]
+        if m:
+            H.add("INFO", "Cuentas", f"Miembros de 'Usuarios de escritorio remoto' ({len(m)})", "Validar que cada uno necesite RDP.", m[:30])
+
+    for r in leer_csv(e, "openssh_estado.csv") or []:
+        if "server" in (r.get("Name") or "").lower() and (r.get("State") or "").lower() == "installed":
+            H.add("INFO", "Exposicion", "OpenSSH Server esta instalado", "Revisar sshd_config.txt: PasswordAuthentication, PermitRootLogin, AllowUsers.")
+
+
 # --------------------------------------------------------------------------
 # Informe
 # --------------------------------------------------------------------------
@@ -854,7 +1125,10 @@ def main():
     regla_comandos(base, H)
     regla_sistema(base, H)
     regla_winrm_ssh_smb(base, H)
+    regla_eventos_extra(base, H)
     regla_estado(base, H, info)
+    regla_configuracion(base, H, info)
+    regla_estado_moderno(base, H)
     H.items.sort(key=lambda h: ORDEN[h["sev"]])
 
     md = informe(base, H, info, a.origen)

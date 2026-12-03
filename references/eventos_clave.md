@@ -130,3 +130,34 @@ Ruido habitual que **no** indica ataque: DCOM 10010/10016, Time-Service 129/134,
 4. `vssadmin delete shadows` / `wbadmin delete` / `bcdedit` → preparación de ransomware.
 5. 1102 o 104 (logs borrados) cerca de cualquiera de lo anterior.
 6. Software de acceso remoto instalado recientemente (7045 o `software.csv` con InstallDate reciente) que nadie reconoce.
+
+## Eventos extra (según versión)
+
+| Archivo | Versión | IDs | Qué es / cuándo preocuparse |
+|---|---|---|---|
+| `bits_descargas.csv` | todas | 59, 60 | Descargas BITS (inicio/fin). Dominios desconocidos = posible descarga de herramientas |
+| `firewall_cambios.csv` | todas | 2003 perfil cambiado · 2004/2097 regla agregada · 2005/2099 modificada · 2006/2052 eliminada · 2033 todas eliminadas | Reglas creadas por programas en rutas raras; perfil desactivado |
+| `antimalware_legacy.csv` | todas | igual que Defender | Microsoft Security Essentials / System Center Endpoint Protection (log System) |
+| `wmi_persistencia.csv` | 2012+ | 5861 | Suscripción WMI permanente. `CommandLineEventConsumer` / `ActiveScriptEventConsumer` = persistencia sin archivos |
+| `applocker.csv` | 2012+ | 8003/8006 auditoría · 8004/8007 bloqueado | Ejecuciones fuera de la lista permitida |
+| `powershell7.csv` | 2019+ | 4104 nivel advertencia | Igual que PowerShell 5 pero de PowerShell 7 |
+| `smb1_auditoria.csv` | 2019+ | 3000 | Clientes que siguen usando SMB1 |
+| `laps.csv` | 2019+ | errores | Windows LAPS no está rotando la contraseña de administrador local |
+| `defender.csv` | 2016+ | 1121/1122 ASR bloqueo/auditoría · 1125/1126 protección de red | Defender frenó una técnica típica de malware |
+
+## Estado extra
+
+| Archivo | Versión | Qué mirar |
+|---|---|---|
+| `configuracion_seguridad.csv` | todas | Clave/Valor del registro: RDP sin NLA (`RDP_NLA_UserAuthentication` ≠ 1), `WDigest_UseLogonCredential`=1, `LSA_RunAsPPL`, `LmCompatibilityLevel` < 3, `UAC_LocalAccountTokenFilterPolicy`=1, `Winlogon_Shell`/`Userinit` modificados, autologon con contraseña, `IFEO_Debugger_*` (Sticky Keys), tamaños de sethc/utilman iguales a cmd.exe, SMB1 |
+| `usuarios_escritorio_remoto.txt` | todas | Quién puede entrar por RDP |
+| `tareas.csv` | 2012+ | Acciones reales de cada tarea (fuera de `\Microsoft\`) |
+| `puertos_escucha.csv`, `conexiones_establecidas.csv` | 2012+ | Igual que netstat pero con nombre y ruta del programa |
+| `dns_cache.csv` | 2012+ | Dominios resueltos: túneles (ngrok, trycloudflare), DNS dinámicos, sitios de subida de archivos, webhooks |
+| `firewall_perfiles.csv`, `firewall_reglas_entrada_abiertas.csv` | 2012+ | Perfiles apagados; RDP/SMB/WinRM/SQL permitidos desde cualquier IP |
+| `smb_config.csv` | 2012+ | `EnableSMB1Protocol`, firma SMB, cifrado |
+| `recursos_compartidos_permisos.csv` | 2012+ | Todos / Usuarios autenticados con control total o cambio |
+| `admins_locales_detalle.csv` | 2016+ | Administradores con origen (local, AD, Azure AD) |
+| `defender_estado.csv`, `defender_exclusiones.csv`, `defender_amenazas.csv` | 2016+ | Defender apagado, sin tamper protection, firmas viejas, exclusiones, historial de detecciones (incluso anteriores al período) |
+| `defender_asr.csv`, `defender_preferencias.csv` | 2019+ | Reglas ASR (1 = bloquear, 2 = auditar) y protecciones desactivadas por configuración |
+| `openssh_estado.csv`, `sshd_config.txt` | 2019+ | Si OpenSSH Server está instalado y cómo está configurado |
