@@ -1,0 +1,79 @@
+{
+  "_descripcion": "Relaciona cada problema de configuracion con el paso de los scripts de hardening del proyecto 'windows secure'. Las rutas son relativas a esa carpeta. Si usas otros scripts de hardening, edita este archivo: el panel y el informe lo leen.",
+  "_versiones": {
+    "WS2012": "WS2016"
+  },
+  "guest": {
+    "tema": "Cuenta Invitado",
+    "WS2008": "WS2008\\scripts\\02_Hardening_SO.bat A  (paso A1)",
+    "WS2016": "WS2016\\scripts\\02_Hardening_SO.ps1 -Fase A  (paso A1)",
+    "WS2019": "WS2019\\scripts\\02_Hardening_SO.ps1 -Fase A  (paso A1)"
+  },
+  "smb1": {
+    "tema": "SMB1",
+    "WS2008": "WS2008\\scripts\\02_Hardening_SO.bat B  (paso B3)",
+    "WS2016": "WS2016\\scripts\\02_Hardening_SO.ps1 -Fase A (A11, auditar) y -Fase B (B2)",
+    "WS2019": "WS2019\\scripts\\02_Hardening_SO.ps1 -Fase A (A5, auditar) y -Fase B (B1)"
+  },
+  "ntlm": {
+    "tema": "NTLM / hashes LM",
+    "WS2008": "WS2008\\scripts\\02_Hardening_SO.bat A (A3, hashes LM) y B (B1, NTLMv2)",
+    "WS2016": "WS2016\\scripts\\02_Hardening_SO.ps1 -Fase A (A3) y -Fase B (B1)",
+    "WS2019": "WS2019\\scripts\\02_Hardening_SO.ps1 -Fase A (A6, auditar) y -Fase B (B2)"
+  },
+  "rdp": {
+    "tema": "RDP: NLA, TLS y cifrado",
+    "WS2008": "WS2008\\scripts\\02_Hardening_SO.bat B  (paso B4)",
+    "WS2016": "WS2016\\scripts\\02_Hardening_SO.ps1 -Fase B  (paso B3)",
+    "WS2019": "WS2019\\scripts\\02_Hardening_SO.ps1 -Fase B  (paso B4)"
+  },
+  "auditoria": {
+    "tema": "Politica de auditoria",
+    "WS2008": "WS2008\\scripts\\02_Hardening_SO.bat A  (paso A8)",
+    "WS2016": "WS2016\\scripts\\02_Hardening_SO.ps1 -Fase A  (paso A8)",
+    "WS2019": "WS2019\\scripts\\02_Hardening_SO.ps1 -Fase A  (paso A7)"
+  },
+  "tamano_logs": {
+    "tema": "Tamano de los registros de eventos",
+    "WS2008": "WS2008\\scripts\\02_Hardening_SO.bat A  (paso A9)",
+    "WS2016": "WS2016\\scripts\\02_Hardening_SO.ps1 -Fase A  (paso A9)",
+    "WS2019": "WS2019\\scripts\\02_Hardening_SO.ps1 -Fase A  (paso A7)"
+  },
+  "powershell_log": {
+    "tema": "Registro de PowerShell",
+    "WS2016": "WS2016\\scripts\\02_Hardening_SO.ps1 -Fase A  (paso A10)",
+    "WS2019": "WS2019\\scripts\\02_Hardening_SO.ps1 -Fase A  (paso A8)"
+  },
+  "defender": {
+    "tema": "Microsoft Defender y reglas ASR",
+    "WS2016": "WS2016\\scripts\\02_Hardening_SO.ps1 -Fase A  (paso A12)",
+    "WS2019": "WS2019\\scripts\\02_Hardening_SO.ps1 -Fase A (A9, auditar) y -Fase B (B6, bloquear)"
+  },
+  "credenciales": {
+    "tema": "Credenciales en memoria (WDigest, LSA protegido)",
+    "WS2008": "WS2008\\03_Hardening_SO.md",
+    "WS2016": "WS2016\\scripts\\02_Hardening_SO.ps1 -Fase A (A3) y -Fase B -LsaPPL (B6)",
+    "WS2019": "WS2019\\03_Hardening_SO.md (RunAsPPL y Credential Guard no se automatizan)"
+  },
+  "contrasenas": {
+    "tema": "Politica de contrasenas y bloqueo",
+    "WS2008": "WS2008\\scripts\\02_Hardening_SO.bat A  (paso A7)",
+    "WS2016": "WS2016\\scripts\\02_Hardening_SO.ps1 -Fase A  (paso A7)",
+    "WS2019": "WS2019\\scripts\\02_Hardening_SO.ps1 -Fase A  (paso A10)"
+  },
+  "firewall": {
+    "tema": "Firewall del servidor",
+    "WS2008": "WS2008\\scripts\\05_Firewall_Host.bat  (con dead-man switch; cancelar con 06_Cancelar_DeadMan.bat)",
+    "WS2016": "WS2016\\scripts\\05_Firewall_Host.ps1  (con dead-man switch; cancelar con 06_Cancelar_DeadMan.ps1)",
+    "WS2019": "WS2019\\scripts\\05_Firewall_Host.ps1  (con dead-man switch; cancelar con 06_Cancelar_DeadMan.ps1)"
+  },
+  "perimetro": {
+    "tema": "Exposicion a Internet",
+    "todas": "General_Network_Perimeter\\  (VLAN, firewall de red, VPN, WAF/proxy)"
+  },
+  "so_sin_soporte": {
+    "tema": "Sistema operativo sin soporte",
+    "WS2008": "WS2008\\README_WS2008.md y Estrategia_Sin_Apagar\\  (contencion sin apagar el servidor)",
+    "WS2016": "WS2016\\README_WS2016.md"
+  }
+}

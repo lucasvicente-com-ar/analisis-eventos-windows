@@ -1,5 +1,6 @@
 <#
-  Recolector de eventos y estado de seguridad - version {{CARPETA}}
+  Recolector de eventos y estado de seguridad - {{CARPETA}} - analisis-eventos-windows v{{VERSION}}
+  https://github.com/lucasvicente-com-ar/analisis-eventos-windows
   Para: {{COMPAT}}
   Requiere: {{REQUIERE}}
   -----------------------------------------------------------------------
@@ -19,6 +20,7 @@ param(
 
 $ErrorActionPreference = 'SilentlyContinue'
 $VersionScript = '{{CARPETA}}'
+$VersionHerramienta = '{{VERSION}}'
 
 if (-not (Get-Command Get-WinEvent -ErrorAction SilentlyContinue)) {
     Write-Host "Este equipo no tiene Get-WinEvent (PowerShell 1.0 o Windows Server 2003)." -ForegroundColor Red
@@ -36,6 +38,7 @@ function Get-CarpetaIdeal {
     if ($v.Build -lt 17763) { return 'WS2016' }
     return 'WS2019'
 }
+Write-Host "analisis-eventos-windows v$VersionHerramienta - recolector $VersionScript" -ForegroundColor Cyan
 $ideal = Get-CarpetaIdeal
 if ($ideal -ne $VersionScript) {
     Write-Host "Aviso: este script es para $VersionScript pero este equipo corresponde a $ideal." -ForegroundColor Yellow

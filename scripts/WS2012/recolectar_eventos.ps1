@@ -1,5 +1,6 @@
 <#
-  Recolector de eventos y estado de seguridad - version WS2012
+  Recolector de eventos y estado de seguridad - WS2012 - analisis-eventos-windows v1.2.0
+  https://github.com/lucasvicente-com-ar/analisis-eventos-windows
   Para: Windows Server 2012 / 2012 R2 (y Windows 8 / 8.1)
   Requiere: PowerShell 3.0 o superior (viene de fabrica)
   -----------------------------------------------------------------------
@@ -19,6 +20,7 @@ param(
 
 $ErrorActionPreference = 'SilentlyContinue'
 $VersionScript = 'WS2012'
+$VersionHerramienta = '1.2.0'
 
 if (-not (Get-Command Get-WinEvent -ErrorAction SilentlyContinue)) {
     Write-Host "Este equipo no tiene Get-WinEvent (PowerShell 1.0 o Windows Server 2003)." -ForegroundColor Red
@@ -36,6 +38,7 @@ function Get-CarpetaIdeal {
     if ($v.Build -lt 17763) { return 'WS2016' }
     return 'WS2019'
 }
+Write-Host "analisis-eventos-windows v$VersionHerramienta - recolector $VersionScript" -ForegroundColor Cyan
 $ideal = Get-CarpetaIdeal
 if ($ideal -ne $VersionScript) {
     Write-Host "Aviso: este script es para $VersionScript pero este equipo corresponde a $ideal." -ForegroundColor Yellow
@@ -197,6 +200,7 @@ $cs = Get-WmiObject Win32_ComputerSystem
   "Ultimo inicio: $($os.ConvertToDateTime($os.LastBootUpTime))"
   "PowerShell:    $($PSVersionTable.PSVersion)"
   "Script:        $VersionScript (equipo detectado como $ideal)"
+  "Recolector:    analisis-eventos-windows v$VersionHerramienta"
   "Recolectado:   $(Get-Date)  (ultimos $Dias dias)"
 ) | Set-Content (Join-Path $e 'info_sistema.txt') -Encoding UTF8
 

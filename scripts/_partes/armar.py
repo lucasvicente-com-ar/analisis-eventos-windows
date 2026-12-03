@@ -26,9 +26,10 @@ V = {
 }
 aqui=os.path.dirname(os.path.abspath(__file__))
 base=os.path.dirname(aqui)
+VERSION=open(os.path.join(os.path.dirname(base),"VERSION")).read().strip()
 for k,(compat,req,minps,parts) in V.items():
     s="".join(open(os.path.join(aqui,p+".ps1")).read() for p in parts)
-    s=s.replace("{{CARPETA}}",k).replace("{{COMPAT}}",compat).replace("{{REQUIERE}}",req).replace("{{MINPS}}",str(minps))
+    s=s.replace("{{VERSION}}",VERSION).replace("{{CARPETA}}",k).replace("{{COMPAT}}",compat).replace("{{REQUIERE}}",req).replace("{{MINPS}}",str(minps))
     assert "{{" not in s
     bad=[(i,c) for i,c in enumerate(s) if ord(c)>127]
     assert not bad, (k,bad[:5])

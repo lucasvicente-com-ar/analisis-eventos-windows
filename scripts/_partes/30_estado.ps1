@@ -11,6 +11,7 @@ $cs = Get-WmiObject Win32_ComputerSystem
   "Ultimo inicio: $($os.ConvertToDateTime($os.LastBootUpTime))"
   "PowerShell:    $($PSVersionTable.PSVersion)"
   "Script:        $VersionScript (equipo detectado como $ideal)"
+  "Recolector:    analisis-eventos-windows v$VersionHerramienta"
   "Recolectado:   $(Get-Date)  (ultimos $Dias dias)"
 ) | Set-Content (Join-Path $e 'info_sistema.txt') -Encoding UTF8
 

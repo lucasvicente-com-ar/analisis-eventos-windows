@@ -1,5 +1,6 @@
 <#
-  Lanzador del recolector de eventos
+  Lanzador del recolector de eventos - analisis-eventos-windows
+  https://github.com/lucasvicente-com-ar/analisis-eventos-windows
   -----------------------------------------------------------------------
   Detecta la version de Windows y ejecuta el recolector de la carpeta que corresponde:
 

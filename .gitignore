@@ -2,6 +2,12 @@
 eventos_*.zip
 eventos_*/
 *_informe.md
+panel_*.html
+mitigacion_*.ps1
+rollback.ps1
+# ...salvo las plantillas de la herramienta
+!scripts/_partes/panel_plantilla.html
+!scripts/_partes/mitigacion_base.ps1
 *.evtx
 
 # Ruido

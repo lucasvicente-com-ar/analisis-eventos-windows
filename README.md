@@ -1,11 +1,14 @@
 # Análisis de eventos de Windows
 
-Herramienta para revisar la seguridad de servidores Windows a partir de sus registros de eventos (el **Visor de eventos**) y de su configuración.
+![versión](https://img.shields.io/badge/versión-1.2.0-blue) ![Windows Server](https://img.shields.io/badge/Windows%20Server-2008%20→%202025-0078d4) ![PowerShell](https://img.shields.io/badge/PowerShell-2.0%2B-5391fe) ![Python](https://img.shields.io/badge/Python-3.8%2B-3776ab)
 
-Tiene dos partes:
+Herramienta para revisar la seguridad de servidores Windows a partir de sus registros de eventos (el **Visor de eventos**) y de su configuración, y para **corregir** lo que se encuentre.
+
+Tiene tres partes:
 
 1. **Un recolector** (`recolectar_eventos.ps1`) que se ejecuta en el servidor. Junta en un `.zip` los eventos importantes y una foto del estado del servidor. **Solo lee: no modifica nada.**
-2. **Un analizador** (`analizar_eventos.py`) que procesa ese `.zip` en otra máquina y genera un informe con los hallazgos ordenados por gravedad (**ALTA**, **MEDIA** e **INFO**).
+2. **Un analizador** (`analizar_eventos.py`) que procesa ese `.zip` en otra máquina y genera un informe con los hallazgos ordenados por gravedad (**ALTA**, **MEDIA** e **INFO**), más un **panel de mitigación**.
+3. **El panel de mitigación** (`panel_<SERVIDOR>.html`): se abre en el navegador, muestra cada hallazgo con su evidencia y permite **marcar qué corregir**. Genera un script a medida que simula por defecto, pide confirmación acción por acción y deja un script para deshacer los cambios (rollback).
 
 Además es una **skill para IA** (`SKILL.md`). Si se carga en Claude u otro asistente compatible, la IA sabe qué script entregar, cómo ejecutar el analizador, cómo verificar cada hallazgo contra los datos crudos y cómo explicar el resultado.
 
@@ -84,7 +87,33 @@ python3 scripts/analizar_eventos.py eventos_SERVIDOR_20261203_1500.zip
 
 Imprime el informe y lo guarda como `eventos_SERVIDOR_20261203_1500_informe.md` al lado del zip. Para elegir otro destino: `--out informe.md`.
 
-### 3. O con una IA
+### 3. Corregir con el panel
+
+El analizador también genera `panel_<SERVIDOR>.html`. Abrilo con doble clic: funciona sin Internet y no envía datos a ningún lado.
+
+1. Revisá cada hallazgo y su evidencia. Usá los filtros (Alta, Media, Con correcciones) o el buscador.
+2. Marcá las **correcciones automáticas** que quieras aplicar. Cada una indica si es reversible y qué riesgo tiene. Si la misma corrección aparece en dos hallazgos, el panel la marca en los dos y la incluye una sola vez.
+3. Tocá **Descargar script**. Se baja `mitigacion_<SERVIDOR>.ps1` solo con lo que marcaste.
+4. En el servidor, como Administrador:
+   ```powershell
+   # Simula: muestra el estado actual y qué haría. No cambia nada.
+   powershell -ExecutionPolicy Bypass -File .\mitigacion_SRV01.ps1
+
+   # Aplica: pide confirmación (s/n) en cada acción.
+   powershell -ExecutionPolicy Bypass -File .\mitigacion_SRV01.ps1 -Aplicar
+   ```
+
+Qué garantiza el script de mitigación:
+
+- **No borra nada**: deshabilita cuentas, tareas, servicios y reglas, y mueve archivos a `C:\SecHarden\Cuarentena`.
+- **Respalda y permite deshacer**: guarda el estado previo y arma `C:\SecHarden\Backup\IR_<fecha>\rollback.ps1`, que revierte los cambios en orden inverso.
+- **Valida los datos**: los nombres de usuarios, tareas o servicios salen de los logs y pudo escribirlos un atacante, así que se validan antes de usarlos.
+- **Se protege de errores**: si se ejecuta en otro servidor distinto del analizado, pide confirmación explícita. Antes de aplicar, pide confirmar que se tomó un snapshot o respaldo.
+- **Deja registro** en `C:\SecHarden\Logs\IR_<fecha>.log`.
+
+Lo que no conviene automatizar aparece como **paso manual**, por ejemplo cambiar contraseñas, quitar suscripciones WMI o desinstalar software. Lo de configuración general (SMB1, NLA, NTLM, auditoría, firewall) remite al paso correspondiente de tus **scripts de hardening**, según [`references/hardening_map.json`](references/hardening_map.json). Ese archivo se puede editar para apuntar a otros scripts.
+
+### 4. O con una IA
 
 Cargá la carpeta como skill y pasale el `.zip` a la IA. Ella ejecuta el analizador, revisa los datos crudos para confirmar o descartar cada hallazgo, te pregunta lo que solo vos sabés (si reconocés un usuario, una IP o un programa) y te devuelve un informe en lenguaje claro.
 
@@ -115,9 +144,9 @@ El detalle de cada evento y qué significa está en [`references/eventos_clave.m
 
 ## Privacidad
 
-El `.zip` y el informe contienen **datos sensibles** del servidor: nombres de usuario, IPs internas, software instalado y configuración. **No incluyen contraseñas.**
+El `.zip`, el informe y el panel contienen **datos sensibles** del servidor: nombres de usuario, IPs internas, software instalado y configuración. **No incluyen contraseñas.**
 
-- No los subas a repositorios ni los compartas públicamente. El `.gitignore` de este repo ya bloquea `eventos_*.zip` y `*_informe.md`.
+- No los subas a repositorios ni los compartas públicamente. El `.gitignore` de este repo ya bloquea `eventos_*.zip`, `*_informe.md`, `panel_*.html` y `mitigacion_*.ps1`.
 - Pasalos solo por canales de confianza.
 
 ---
@@ -125,6 +154,8 @@ El `.zip` y el informe contienen **datos sensibles** del servidor: nombres de us
 ## Limitaciones
 
 - Las reglas del analizador son **heurísticas**. Un hallazgo ALTA significa "revisar ya", no "servidor comprometido". Hay que confirmarlo mirando los datos.
+- Las correcciones del panel actúan sobre **lo que se vio en los registros**. Si un atacante entró, puede haber dejado cosas que no aparecen. Ante una intrusión confirmada, lo más seguro sigue siendo reconstruir el servidor desde una imagen limpia.
+- Los scripts se revisaron y se probaron con datos simulados, **pero todavía no en servidores reales de cada versión**. Usá siempre primero el modo simulación.
 - Si la auditoría está apagada o los registros se sobrescribieron, faltan eventos. El informe avisa cuando detecta poca cobertura.
 - Que el informe no muestre nada grave **no garantiza** que el servidor esté limpio: solo indica que en los registros disponibles no se vieron señales.
 
@@ -135,17 +166,23 @@ El `.zip` y el informe contienen **datos sensibles** del servidor: nombres de us
 ```
 analisis-eventos-windows/
 ├── README.md                  ← este archivo
+├── CHANGELOG.md               ← historial de versiones
+├── VERSION                    ← versión vigente (fuente única)
 ├── SKILL.md                   ← instrucciones para la IA
 ├── references/
-│   └── eventos_clave.md       ← qué significa cada evento y qué combinaciones indican intrusión
+│   ├── eventos_clave.md       ← qué significa cada evento y qué combinaciones indican intrusión
+│   └── hardening_map.json     ← qué paso de hardening corrige cada problema de configuración
 └── scripts/
     ├── recolectar_eventos.ps1 ← lanzador: detecta la versión y ejecuta el correcto
-    ├── analizar_eventos.py    ← analizador del zip
+    ├── analizar_eventos.py    ← analizador del zip: informe + panel
     ├── WS2008/  WS2012/  WS2016/  WS2019/
     │   ├── recolectar_eventos.ps1
     │   └── README.md
-    └── _partes/               ← piezas con las que se arman los cuatro recolectores
-        └── armar.py
+    └── _partes/
+        ├── armar.py                ← arma los cuatro recolectores
+        ├── 00_header.ps1 … 90_zip.ps1  ← piezas de los recolectores
+        ├── mitigacion_base.ps1     ← acciones de mitigación (PowerShell 2.0+)
+        └── panel_plantilla.html    ← panel de mitigación
 ```
 
 ## Modificar los recolectores
@@ -160,3 +197,23 @@ Los cuatro `WS20xx/recolectar_eventos.ps1` **se generan automáticamente**: no e
 3. Si se agrega un archivo nuevo al zip, sumar su regla en `analizar_eventos.py` y documentarlo en `references/eventos_clave.md`.
 
 Mantener los `.ps1` en ASCII (sin tildes ni eñes) para que PowerShell 2.0 los lea bien, y no cambiar los nombres de los CSV existentes, porque el analizador depende de ellos.
+
+## Versionado
+
+El proyecto sigue [versionado semántico](https://semver.org/lang/es/). La versión vigente está en [`VERSION`](VERSION) y el historial en [`CHANGELOG.md`](CHANGELOG.md). Cada versión publicada tiene su *tag* en git (`v1.0.0`, `v1.1.0`, …).
+
+La versión queda registrada en todo lo que genera la herramienta: en el zip (`estado/info_sistema.txt`), en el informe, en el panel y en cada script de mitigación. Así siempre se sabe con qué versión se hizo cada análisis.
+
+Para publicar una versión nueva:
+
+1. Actualizar `VERSION` y agregar la entrada en `CHANGELOG.md`.
+2. Regenerar los recolectores: `python3 scripts/_partes/armar.py`.
+3. Hacer commit y crear el tag: `git tag -a v1.3.0 -m "v1.3.0"` y `git push --tags`.
+
+## Créditos
+
+- **Lucas Vicente** ([@lucasvicente-com-ar](https://github.com/lucasvicente-com-ar)): idea, dirección del proyecto y criterio sobre qué necesita un administrador de servidores reales.
+- **Claude** (Anthropic): co-desarrollo de los scripts, el analizador, el panel y la documentación.
+- **El cerebro colectivo**: nada de esto sale de la nada. Las reglas se apoyan en lo que la comunidad de seguridad documentó y compartió durante años: la documentación de eventos de Microsoft, [MITRE ATT&CK](https://attack.mitre.org/), las reglas [Sigma](https://github.com/SigmaHQ/sigma), las guías de detección de SANS y JPCERT, y cada analista que publicó lo que encontró en un incidente para que otros lo detecten antes.
+
+¿Encontraste un falso positivo, una técnica que no se detecta o un error en algún script? Abrí un *issue*: así crece el cerebro colectivo.

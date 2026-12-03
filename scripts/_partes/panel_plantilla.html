@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;">
+<title>Panel de mitigación</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --texto: #1d2330; --suave: #5b6475; --borde: #e2e5ea;
+    --alta: #c62828; --alta-bg: #fdecec; --media: #b26a00; --media-bg: #fff4e0; --info: #2f5fb3; --info-bg: #eaf1fc;
+    --ok: #2e7d32; --acento: #1f4fd1; --acento-txt: #ffffff; --codigo: #f0f2f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151b; --panel: #1b2029; --texto: #e6e9ef; --suave: #9aa3b2; --borde: #2c3340;
+      --alta: #ff6b6b; --alta-bg: #3a1d1f; --media: #f0a43a; --media-bg: #3a2c14; --info: #7aa7ff; --info-bg: #1a2742;
+      --ok: #66bb6a; --acento: #5b8cff; --acento-txt: #0b1020; --codigo: #232a35;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--texto); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .contenedor { max-width: 1040px; margin: 0 auto; padding: 28px 20px 120px; }
+  header h1 { font-size: 24px; margin: 0 0 4px; }
+  header .sub { color: var(--suave); font-size: 14px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 18px 0 8px; }
+  .chip { border: 1px solid var(--borde); background: var(--panel); color: var(--texto); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+  .chip[aria-pressed="true"] { border-color: var(--acento); box-shadow: inset 0 0 0 1px var(--acento); }
+  .chip .n { font-weight: 700; margin-left: 4px; }
+  .chip.alta .n { color: var(--alta); } .chip.media .n { color: var(--media); } .chip.info .n { color: var(--info); }
+  .buscar { flex: 1; min-width: 200px; border: 1px solid var(--borde); background: var(--panel); color: var(--texto); border-radius: 999px; padding: 5px 14px; font-size: 13px; }
+  .aviso { background: var(--panel); border: 1px solid var(--borde); border-radius: 10px; padding: 14px 16px; margin: 14px 0 22px; font-size: 14px; color: var(--suave); }
+  .aviso b { color: var(--texto); }
+  .aviso ol { margin: 6px 0 0; padding-left: 20px; }
+  .hallazgo { background: var(--panel); border: 1px solid var(--borde); border-left: 5px solid var(--info); border-radius: 10px; padding: 16px 18px; margin-bottom: 14px; }
+  .hallazgo.ALTA { border-left-color: var(--alta); } .hallazgo.MEDIA { border-left-color: var(--media); }
+  .cab { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .sev { font-size: 11px; font-weight: 700; letter-spacing: .04em; border-radius: 4px; padding: 2px 7px; }
+  .sev.ALTA { background: var(--alta-bg); color: var(--alta); } .sev.MEDIA { background: var(--media-bg); color: var(--media); } .sev.INFO { background: var(--info-bg); color: var(--info); }
+  .cat { color: var(--suave); font-size: 13px; }
+  .hallazgo h2 { font-size: 16px; margin: 4px 0 6px; width: 100%; }
+  .detalle { color: var(--suave); font-size: 14px; margin: 0 0 8px; }
+  details summary { cursor: pointer; color: var(--acento); font-size: 13px; margin: 6px 0; }
+  ul.evid { margin: 6px 0 0; padding-left: 18px; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--suave); max-height: 260px; overflow: auto; }
+  ul.evid li { word-break: break-all; }
+  .bloque { margin-top: 12px; }
+  .bloque h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); margin: 0 0 6px; display: flex; gap: 10px; align-items: center; }
+  .bloque h3 button { text-transform: none; letter-spacing: 0; font-size: 12px; background: none; border: none; color: var(--acento); cursor: pointer; padding: 0; }
+  label.accion { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; margin-bottom: 6px; cursor: pointer; }
+  label.accion:hover { border-color: var(--acento); }
+  label.accion input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--acento); flex: none; }
+  label.accion.marcada { border-color: var(--acento); background: color-mix(in srgb, var(--acento) 7%, transparent); }
+  .acc-titulo { font-weight: 600; font-size: 14px; }
+  .acc-meta { font-size: 12.5px; color: var(--suave); }
+  .tag { display: inline-block; font-size: 11px; border-radius: 4px; padding: 0 6px; margin-right: 6px; border: 1px solid var(--borde); }
+  .tag.rev { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+  .tag.norev { color: var(--alta); border-color: color-mix(in srgb, var(--alta) 40%, transparent); }
+  ul.lista { margin: 0; padding-left: 18px; font-size: 14px; }
+  ul.lista li { margin-bottom: 4px; }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; background: var(--codigo); border-radius: 4px; padding: 1px 5px; }
+  .vacio { text-align: center; color: var(--suave); padding: 40px 0; }
+  .barra { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel); border-top: 1px solid var(--borde); box-shadow: 0 -4px 18px rgba(0,0,0,.08); }
+  .barra .in { max-width: 1040px; margin: 0 auto; padding: 12px 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .barra .cuenta { flex: 1; font-size: 14px; }
+  .barra .cuenta b { font-size: 18px; }
+  button.btn { border: 1px solid var(--borde); background: var(--panel); color: var(--texto); border-radius: 8px; padding: 9px 14px; font-size: 14px; cursor: pointer; }
+  button.btn.primario { background: var(--acento); color: var(--acento-txt); border-color: var(--acento); font-weight: 600; }
+  button.btn:disabled { opacity: .45; cursor: not-allowed; }
+  dialog { width: min(980px, 94vw); max-height: 88vh; border: 1px solid var(--borde); border-radius: 12px; padding: 0; background: var(--panel); color: var(--texto); }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  dialog .dcab { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--borde); gap: 8px; }
+  dialog pre { margin: 0; padding: 14px 16px; overflow: auto; max-height: calc(88vh - 60px); font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre; }
+  footer { color: var(--suave); font-size: 12.5px; margin-top: 30px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="contenedor">
+  <header>
+    <h1 id="titulo">Panel de mitigación</h1>
+    <div class="sub" id="subtitulo"></div>
+  </header>
+
+  <div class="chips" id="filtros"></div>
+
+  <div class="aviso">
+    <b>Cómo funciona.</b> Marcá las correcciones que quieras aplicar y descargá el script. En el servidor:
+    <ol>
+      <li><code>powershell -ExecutionPolicy Bypass -File .\<span id="nombre-script">mitigacion.ps1</span></code> <b>simula</b>: muestra el estado actual y qué haría, sin cambiar nada.</li>
+      <li>Con <code>-Aplicar</code> pide confirmación <b>acción por acción</b>, guarda el estado previo y genera un <code>rollback.ps1</code> en <code>C:\SecHarden\Backup</code>.</li>
+    </ol>
+    Nada se borra: se deshabilita o se mueve a cuarentena. Lo que no conviene automatizar aparece como <b>paso manual</b>, y lo de configuración general remite a tus scripts de <b>hardening</b>.
+  </div>
+
+  <main id="lista"></main>
+
+  <footer id="pie"></footer>
+</div>
+
+<div class="barra">
+  <div class="in">
+    <div class="cuenta"><b id="n-sel">0</b> correcciones seleccionadas <span id="n-dup" class="acc-meta"></span></div>
+    <button class="btn" id="limpiar">Desmarcar todo</button>
+    <button class="btn" id="ver" disabled>Ver script</button>
+    <button class="btn primario" id="descargar" disabled>Descargar script</button>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <div class="dcab">
+    <b id="dlg-titulo">Script</b>
+    <span>
+      <button class="btn" id="copiar">Copiar</button>
+      <button class="btn" id="cerrar">Cerrar</button>
+    </span>
+  </div>
+  <pre id="dlg-pre"></pre>
+</dialog>
+
+<script id="datos" type="application/json">/*__DATOS__*/</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("datos").textContent);
+const ORDEN_TIPOS = ["BloquearIP", "DeshabilitarUsuario", "QuitarDeGrupo", "DeshabilitarTarea", "DeshabilitarServicio",
+  "QuitarInicioAutomatico", "CuarentenaArchivo", "QuitarDebuggerIFEO", "RepararArchivoSistema", "RestaurarWinlogon",
+  "QuitarAutologon", "DesactivarWDigest", "QuitarExclusionDefender", "ActivarDefender", "DeshabilitarReglaFirewall"];
+const seleccion = new Map();   // clave -> {accion, hallazgo}
+let filtroSev = "TODAS", textoBuscar = "";
+
+// --- utilidades (todo el contenido de los logs se inserta como texto, nunca como HTML) ---
+function el(tag, attrs, ...hijos) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v);
+  }
+  for (const h of hijos.flat()) if (h !== null && h !== undefined) e.append(h instanceof Node ? h : String(h));
+  return e;
+}
+function claveAccion(a) { return a.tipo + "|" + JSON.stringify(Object.keys(a.params).sort().map(k => [k, a.params[k]])); }
+function psq(s) {
+  s = String(s == null ? "" : s).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/['\u2018\u2019\u201a\u201b]/g, "''");
+  return "'" + s + "'";
+}
+function psHash(p) {
+  const ks = Object.keys(p).filter(k => /^[A-Za-z]+$/.test(k));
+  return "@{ " + ks.map(k => k + " = " + psq(p[k])).join("; ") + " }";
+}
+
+// --- encabezado ---
+document.getElementById("titulo").textContent = "Panel de mitigación — " + D.servidor;
+document.getElementById("subtitulo").textContent =
+  [D.so, "Versión de Windows: " + D.carpeta, "Origen: " + D.origen, "Analizado: " + D.generado].filter(Boolean).join("  ·  ");
+document.getElementById("nombre-script").textContent = "mitigacion_" + D.servidor + ".ps1";
+document.title = "Mitigación — " + D.servidor;
+document.getElementById("pie").textContent = "analisis-eventos-windows v" + D.version + " · " + D.repo;
+
+// --- filtros ---
+const cuentas = { ALTA: 0, MEDIA: 0, INFO: 0 };
+D.hallazgos.forEach(h => cuentas[h.sev]++);
+const filtros = document.getElementById("filtros");
+function chip(nombre, etiqueta, n, cls) {
+  const b = el("button", { class: "chip " + (cls || ""), "aria-pressed": String(filtroSev === nombre), onclick: () => { filtroSev = nombre; pintarFiltros(); pintar(); } },
+    etiqueta, n !== null ? el("span", { class: "n" }, n) : null);
+  return b;
+}
+function pintarFiltros() {
+  filtros.replaceChildren(
+    chip("TODAS", "Todas", D.hallazgos.length),
+    chip("ALTA", "Alta", cuentas.ALTA, "alta"),
+    chip("MEDIA", "Media", cuentas.MEDIA, "media"),
+    chip("INFO", "Info", cuentas.INFO, "info"),
+    chip("CONACC", "Con correcciones", D.hallazgos.filter(h => h.acciones.length).length),
+    el("input", { class: "buscar", type: "search", placeholder: "Buscar (usuario, IP, servicio…)", value: textoBuscar,
+      oninput: e => { textoBuscar = e.target.value.toLowerCase(); pintar(); } })
+  );
+}
+
+// --- lista de hallazgos ---
+function tarjeta(h, idx) {
+  const card = el("section", { class: "hallazgo " + h.sev, id: "h" + idx });
+  card.append(el("div", { class: "cab" }, el("span", { class: "sev " + h.sev }, h.sev), el("span", { class: "cat" }, h.cat), el("h2", {}, h.titulo)));
+  if (h.detalle) card.append(el("p", { class: "detalle" }, h.detalle));
+  if (h.evidencia.length) {
+    card.append(el("details", {}, el("summary", {}, "Ver evidencia (" + h.evidencia.length + ")"),
+      el("ul", { class: "evid" }, h.evidencia.map(x => el("li", {}, x)))));
+  }
+  if (h.acciones.length) {
+    const blq = el("div", { class: "bloque" });
+    const todas = el("button", { onclick: () => {
+      const marcar = h.acciones.some(a => !seleccion.has(claveAccion(a)));
+      h.acciones.forEach(a => marcarAccion(a, h, marcar));
+      sincronizar();
+    } }, "marcar / desmarcar todas");
+    blq.append(el("h3", {}, "Correcciones automáticas", h.acciones.length > 1 ? todas : null));
+    h.acciones.forEach(a => {
+      const k = claveAccion(a);
+      const cb = el("input", { type: "checkbox", "data-clave": k });
+      cb.checked = seleccion.has(k);
+      cb.addEventListener("change", () => { marcarAccion(a, h, cb.checked); sincronizar(); });
+      const params = Object.entries(a.params).filter(([, v]) => v).map(([k2, v]) => k2 + ": " + v).join(" · ");
+      blq.append(el("label", { class: "accion" + (cb.checked ? " marcada" : ""), "data-clave": k }, cb,
+        el("span", {},
+          el("div", { class: "acc-titulo" }, a.titulo),
+          el("div", { class: "acc-meta" },
+            el("span", { class: "tag " + (a.reversible ? "rev" : "norev") }, a.reversible ? "reversible" : "sin reversión automática"),
+            a.riesgo || ""),
+          params ? el("div", { class: "acc-meta mono" }, params) : null)));
+    });
+    card.append(blq);
+  }
+  if (h.manual.length) {
+    card.append(el("div", { class: "bloque" }, el("h3", {}, "Pasos manuales"), el("ul", { class: "lista" }, h.manual.map(x => el("li", {}, x)))));
+  }
+  if (h.hardening.length) {
+    card.append(el("div", { class: "bloque" }, el("h3", {}, "Corregir con tus scripts de hardening"),
+      el("ul", { class: "lista" }, h.hardening.map(x => el("li", {}, el("b", {}, x.tema + ": "), el("span", { class: "mono" }, x.ref))))));
+  }
+  return card;
+}
+function visible(h) {
+  if (filtroSev === "CONACC" && !h.acciones.length) return false;
+  if (["ALTA", "MEDIA", "INFO"].includes(filtroSev) && h.sev !== filtroSev) return false;
+  if (textoBuscar) {
+    const t = [h.titulo, h.detalle, h.cat, ...h.evidencia, ...h.acciones.map(a => a.titulo + " " + Object.values(a.params).join(" "))].join(" ").toLowerCase();
+    if (!t.includes(textoBuscar)) return false;
+  }
+  return true;
+}
+function pintar() {
+  const lista = document.getElementById("lista");
+  const vis = D.hallazgos.map((h, i) => [h, i]).filter(([h]) => visible(h));
+  lista.replaceChildren(...(vis.length ? vis.map(([h, i]) => tarjeta(h, i)) : [el("div", { class: "vacio" }, "No hay hallazgos con ese filtro.")]));
+}
+
+// --- selección ---
+function marcarAccion(a, h, on) {
+  const k = claveAccion(a);
+  if (on) { if (!seleccion.has(k)) seleccion.set(k, { accion: a, hallazgo: h }); } else seleccion.delete(k);
+}
+function sincronizar() {
+  document.querySelectorAll("input[data-clave]").forEach(cb => {
+    cb.checked = seleccion.has(cb.dataset.clave);
+    cb.closest("label").classList.toggle("marcada", cb.checked);
+  });
+  const n = seleccion.size;
+  document.getElementById("n-sel").textContent = n;
+  document.getElementById("ver").disabled = !n;
+  document.getElementById("descargar").disabled = !n;
+}
+
+// --- generación del script ---
+function generarScript() {
+  const items = [...seleccion.values()].sort((x, y) => ORDEN_TIPOS.indexOf(x.accion.tipo) - ORDEN_TIPOS.indexOf(y.accion.tipo));
+  const archivo = "mitigacion_" + D.servidor + ".ps1";
+  const ahora = new Date();
+  const fecha = ahora.getFullYear() + "-" + String(ahora.getMonth() + 1).padStart(2, "0") + "-" + String(ahora.getDate()).padStart(2, "0") + " " +
+    String(ahora.getHours()).padStart(2, "0") + ":" + String(ahora.getMinutes()).padStart(2, "0");
+  const lineas = items.map((it, i) =>
+    "Accion -N " + (i + 1) + " -Tipo " + psq(it.accion.tipo) + " -Titulo " + psq(it.accion.titulo) +
+    " -Hallazgo " + psq("[" + it.hallazgo.sev + "] " + it.hallazgo.titulo) + " -P " + psHash(it.accion.params));
+  const texto = D.plantilla
+    .split("{{FECHA}}").join(fecha)
+    .split("{{TOTAL}}").join(String(items.length))
+    .split("{{ARCHIVO}}").join(archivo)
+    .replace("# {{ACCIONES}}", () => lineas.join("\n"));
+  return { archivo, texto: texto.replace(/\r?\n/g, "\r\n") };
+}
+document.getElementById("descargar").addEventListener("click", () => {
+  const { archivo, texto } = generarScript();
+  const blob = new Blob(["\ufeff" + texto], { type: "text/plain;charset=utf-8" });
+  const a = el("a", { href: URL.createObjectURL(blob), download: archivo });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+document.getElementById("ver").addEventListener("click", () => {
+  const { archivo, texto } = generarScript();
+  document.getElementById("dlg-titulo").textContent = archivo;
+  document.getElementById("dlg-pre").textContent = texto;
+  document.getElementById("dlg").showModal();
+});
+document.getElementById("cerrar").addEventListener("click", () => document.getElementById("dlg").close());
+document.getElementById("copiar").addEventListener("click", async (ev) => {
+  try { await navigator.clipboard.writeText(document.getElementById("dlg-pre").textContent); ev.target.textContent = "Copiado"; }
+  catch { ev.target.textContent = "No se pudo copiar"; }
+  setTimeout(() => ev.target.textContent = "Copiar", 1500);
+});
+document.getElementById("limpiar").addEventListener("click", () => { seleccion.clear(); sincronizar(); });
+
+pintarFiltros();
+pintar();
+sincronizar();
+</script>
+</body>
+</html>
