@@ -82,7 +82,7 @@ jobs:
           }
           if ($errores) { exit 1 }
 
-      - name: Script de mitigacion en modo simulacion (sin Windows: solo carga y validaciones)
+      - name: "Script de mitigacion: carga y acciones definidas (sin Windows)"
         shell: pwsh
         run: |
           # Linux no tiene net/netsh/sc/WMI: se verifica que el script cargue, defina todas las acciones
